@@ -3,24 +3,27 @@
 namespace
 {
     // light scheme
-    const juce::Colour cBg      { 0xFF141414 };
-    const juce::Colour cPanel   { 0xFFE4E4E1 };
-    const juce::Colour cInset   { 0xFFC9C9C5 };
-    const juce::Colour cInset2  { 0xFFBBBBB7 };
-    const juce::Colour cLabel   { 0xFF5C5C59 };
-    const juce::Colour cText    { 0xFF1C1C1A };
-    const juce::Colour cTrack   { 0xFFB4B4B0 };
-    const juce::Colour cOrange  { 0xFFEF5C25 };
-    const juce::Colour cBlue    { 0xFF3960B6 };
-    const juce::Colour cTeal    { 0xFF2D908B };
-    const juce::Colour cTealHov { 0xFF267C78 };
-    const juce::Colour cPurple  { 0xFF8A4AB8 };
-    const juce::Colour cPurpleL { 0xFFCDB8E0 };
-    const juce::Colour cRed     { 0xFFD23B2E };
-    const juce::Colour cGreen   { 0xFF23955F };
-    const juce::Colour cGreenL  { 0xFFC3E3D1 };
-    const juce::Colour cGreenH  { 0xFF3DB97D };
-    const juce::Colour cDisabled{ 0xFF8A8A86 };
+    // StageDeck (FabFilter Pro-R-like) dark blue scheme
+    const juce::Colour cBgTop   { 0xFF22303F };
+    const juce::Colour cBg      { 0xFF111A23 };
+    const juce::Colour cPanel   { 0xFF0E161F };
+    const juce::Colour cInset   { 0xFF18232F };
+    const juce::Colour cInset2  { 0xFF223142 };
+    const juce::Colour cLabel   { 0xFF8394A6 };
+    const juce::Colour cText    { 0xFFE9EEF3 };
+    const juce::Colour cTrack   { 0xFF2C3B4C };
+    const juce::Colour cOnAcc   { 0xFF0D151D };   // dark text on coloured pills
+    const juce::Colour cOrange  { 0xFFF2C14E };   // gold
+    const juce::Colour cBlue    { 0xFF5AB4E8 };
+    const juce::Colour cTeal    { 0xFF4FC7B4 };
+    const juce::Colour cTealHov { 0xFF3FB3A1 };
+    const juce::Colour cPurple  { 0xFFA48CF0 };
+    const juce::Colour cPurpleL { 0xFF2A2F4A };
+    const juce::Colour cRed     { 0xFFEF6A5B };
+    const juce::Colour cGreen   { 0xFF4CC38A };
+    const juce::Colour cGreenL  { 0xFF1B3A30 };   // "on" step background
+    const juce::Colour cGreenH  { 0xFF7BE0AE };   // playing step
+    const juce::Colour cDisabled{ 0xFF4A5A6B };
 
     constexpr int W = 1080, H = 392;
     constexpr float G = 6.0f;
@@ -48,6 +51,13 @@ namespace
 HatsOffEditor::HatsOffEditor (HatsOffProcessor& p)
     : AudioProcessorEditor (p), proc (p)
 {
+    // dark blue popup menus to match the StageDeck scheme
+    auto& lf = getLookAndFeel();
+    lf.setColour (juce::PopupMenu::backgroundColourId, cPanel);
+    lf.setColour (juce::PopupMenu::textColourId, cText);
+    lf.setColour (juce::PopupMenu::highlightedBackgroundColourId, cBlue.withAlpha (0.35f));
+    lf.setColour (juce::PopupMenu::highlightedTextColourId, juce::Colours::white);
+
     sliders = {{
         { "tune",      "TUNE",          -24.0f,  24.0f,   0.0f, 0.1f, 1.0f,   0.0f, cOrange, {} },
         { "decay",     "DECAY",           5.0f, 100.0f, 100.0f, 1.0f, 2.0f,   5.0f, cOrange, {} },
@@ -181,7 +191,7 @@ HatsOffEditor::Target HatsOffEditor::findTarget (juce::Point<float> p) const
         if (buttonRect (k).contains (p)) return { k, -1 };
 
     for (int i = 0; i < (int) sliders.size(); ++i)
-        if (sliders[(size_t) i].rect.contains (p)) return { Slider, i };
+        if (sliders[(size_t) i].rect.expanded (8, 2).contains (p)) return { Slider, i };
 
     const int s = stepAtX (p.x);
     if (s >= 0)
@@ -251,18 +261,28 @@ void HatsOffEditor::drawSlider (juce::Graphics& g, int i) const
     g.drawText (formatValue (i, v), r.getX() + r.getWidth() * 0.35f, r.getY(), r.getWidth() * 0.65f, 15, juce::Justification::centredRight);
 
     const float t = (v - d.lo) / (d.hi - d.lo), t0 = (d.origin - d.lo) / (d.hi - d.lo);
+    const float y = r.getY() + 22.0f;
     g.setColour (cTrack);
-    g.fillRect (r.getX(), r.getY() + 21, r.getWidth(), 2.0f);
-    g.setColour (d.colour);
-    g.fillRect (r.getX() + std::min (t, t0) * r.getWidth(), r.getY() + 21, std::abs (t - t0) * r.getWidth(), 2.0f);
+    g.fillRoundedRectangle (r.getX(), y - 2, r.getWidth(), 4.0f, 2.0f);
     const bool isActive = active.kind == Slider && active.index == i;
-    g.setColour (isActive ? cText : d.colour);
-    g.fillRect (r.getX() + t * r.getWidth() - 1.5f, r.getY() + 16, 3.0f, 12.0f);
+    const bool hot = isActive || (hover.kind == Slider && hover.index == i && active.kind == None);
+    g.setColour (d.colour.withAlpha (hot ? 1.0f : 0.85f));
+    g.fillRect (r.getX() + std::min (t, t0) * r.getWidth(), y - 2, std::abs (t - t0) * r.getWidth(), 4.0f);
+
+    // round handle (easier to grab than a thin line)
+    const float hx = r.getX() + t * r.getWidth(), rad = hot ? 7.0f : 6.0f;
+    g.setColour (juce::Colours::black.withAlpha (0.45f));
+    g.fillEllipse (hx - rad, y - rad + 1.5f, rad * 2, rad * 2);
+    g.setColour (d.colour);
+    g.fillEllipse (hx - rad, y - rad, rad * 2, rad * 2);
+    g.setColour (hot ? cText : d.colour.brighter (0.4f));
+    g.drawEllipse (hx - rad + 0.75f, y - rad + 0.75f, rad * 2 - 1.5f, rad * 2 - 1.5f, hot ? 1.5f : 1.0f);
 }
 
 void HatsOffEditor::paint (juce::Graphics& g)
 {
-    g.fillAll (cBg);
+    g.setGradientFill (juce::ColourGradient (cBgTop, 0, 0, cBg, 0, (float) getHeight(), false));
+    g.fillAll();
     const bool run = proc.param ("run") > 0.5f;
     const bool seq = proc.param ("seq") > 0.5f;
     const bool embed = proc.param ("embed") > 0.5f;
@@ -279,7 +299,7 @@ void HatsOffEditor::paint (juce::Graphics& g)
     g.setFont (mono (25.0f, true));
     g.setColour (cText);
     g.drawText ("HATS", pTitle.getX() + 14, pTitle.getY() + 9, 70, 28, juce::Justification::centredLeft);
-    g.setColour (cOrange);
+    g.setColour (cBlue);
     g.drawText ("OFF", pTitle.getX() + 14 + 55, pTitle.getY() + 9, 60, 28, juce::Justification::centredLeft);
     g.setFont (mono (11.0f));
     g.setColour (cLabel);
@@ -294,25 +314,25 @@ void HatsOffEditor::paint (juce::Graphics& g)
     else                                                    { st = "READY";        stc = cLabel; }
     {
         const float pw = st.length() * 6.4f + 18.0f;
-        drawPill (g, { pTitle.getRight() - 12 - pw, pTitle.getY() + 10, pw, 18 }, st, stc, juce::Colours::white, 11.0f);
+        drawPill (g, { pTitle.getRight() - 12 - pw, pTitle.getY() + 10, pw, 18 }, st, stc, cOnAcc, 11.0f);
     }
 
     // ---- transport ----
     drawPanel (g, pTransport, "TRANSPORT", cOrange);
-    drawPill (g, bRun, "", run ? (hov (BtnRun) ? juce::Colour (0xFFD94E1C) : cOrange) : (hov (BtnRun) ? cInset2 : cInset), {});
+    drawPill (g, bRun, "", run ? (hov (BtnRun) ? cOrange.darker (0.15f) : cOrange) : (hov (BtnRun) ? cInset2 : cInset), {});
     {
-        g.setColour (run ? juce::Colours::white : cOrange);
+        g.setColour (run ? cOnAcc : cOrange);
         g.setFont (mono (14.0f, true));
         g.drawText ("RUN", bRun.getX() + 20, bRun.getY(), 36, bRun.getHeight(), juce::Justification::centredLeft);
         juce::Path tri;
         tri.addTriangle (bRun.getX() + 62, bRun.getY() + 7, bRun.getX() + 62, bRun.getY() + 19, bRun.getX() + 72, bRun.getY() + 13);
         g.fillPath (tri);
     }
-    drawPill (g, bSeq, "SEQ", seq ? (hov (BtnSeq) ? cTealHov : cTeal) : (hov (BtnSeq) ? cInset2 : cInset), seq ? juce::Colours::white : cLabel);
+    drawPill (g, bSeq, "SEQ", seq ? (hov (BtnSeq) ? cTealHov : cTeal) : (hov (BtnSeq) ? cInset2 : cInset), seq ? cOnAcc : cLabel);
 
     // ---- pattern ----
     drawPanel (g, pPattern, "PATTERN", cBlue);
-    drawPill (g, bGen, "GENERATE", hov (BtnGen) ? juce::Colour (0xFF2F519C) : cBlue, juce::Colours::white);
+    drawPill (g, bGen, "GENERATE", hov (BtnGen) ? cBlue.darker (0.15f) : cBlue, cOnAcc);
     drawPill (g, bClear, "CLEAR", hov (BtnClear) ? cInset2 : cInset, cRed);
     drawPill (g, bUndo, "UNDO", hov (BtnUndo) ? cInset2 : cInset, proc.hasUndo() ? cText : cDisabled);
 
@@ -326,7 +346,7 @@ void HatsOffEditor::paint (juce::Graphics& g)
     drawPanel (g, pClip, "MIDI CLIP", cGreen);
     drawPill (g, bDrag, "", (hov (BtnDrag) || midiDragging) ? cGreenH : cGreen, {});
     {
-        g.setColour (juce::Colours::white);
+        g.setColour (cOnAcc);
         g.setFont (mono (14.0f, true));
         g.drawText ("DRAG", bDrag.getX() + 13, bDrag.getY(), 40, bDrag.getHeight(), juce::Justification::centredLeft);
         juce::Path arrow;
@@ -344,9 +364,9 @@ void HatsOffEditor::paint (juce::Graphics& g)
     // ---- sample ----
     drawPanel (g, pSample, "SAMPLE", cTeal);
     drawPill (g, bEmbed, "EMBED", embed ? (hov (BtnEmbed) ? cTealHov : cTeal) : (hov (BtnEmbed) ? cInset2 : cInset),
-              embed ? juce::Colours::white : cLabel, 11.0f);
+              embed ? cOnAcc : cLabel, 11.0f);
     drawPill (g, bArrange, "FROM ARRANGE", ! proc.isInReaper() ? cInset : (hov (BtnArrange) ? cTealHov : cTeal),
-              proc.isInReaper() ? juce::Colours::white : cLabel, 11.0f);
+              proc.isInReaper() ? cOnAcc : cLabel, 11.0f);
     g.setColour ((hov (Wave) && hasSmp) || fileHover ? cInset2 : cInset);
     g.fillRoundedRectangle (waveRect, 5.0f);
     if (fileHover)
@@ -461,7 +481,7 @@ void HatsOffEditor::paint (juce::Graphics& g)
         {
             g.setColour (isOn ? cPurple : cPurpleL);
             g.fillRoundedRectangle (rr, 4.0f);
-            g.setColour (juce::Colours::white);
+            g.setColour (isOn ? cOnAcc : cPurple);
             g.setFont (mono (11.0f));
             g.drawText ("x" + juce::String (roll), rr, juce::Justification::centred);
         }
@@ -480,9 +500,9 @@ void HatsOffEditor::paint (juce::Graphics& g)
     for (int i = 0; i < (int) sliders.size(); ++i) drawSlider (g, i);
 
     drawPill (g, bMidiOut, "MIDI OUT", midiOut ? (hov (BtnMidiOut) ? cTealHov : cTeal) : (hov (BtnMidiOut) ? cInset2 : cInset),
-              midiOut ? juce::Colours::white : cLabel);
+              midiOut ? cOnAcc : cLabel);
     drawPill (g, bChoke, "CHOKE", choke ? (hov (BtnChoke) ? cTealHov : cTeal) : (hov (BtnChoke) ? cInset2 : cInset),
-              choke ? juce::Colours::white : cLabel);
+              choke ? cOnAcc : cLabel);
     g.setFont (mono (11.0f));
     g.setColour (cLabel);
     g.drawText (hasSmp ? (embed ? "SAMPLE SAVED IN PROJECT" : "SAMPLE LINKED BY PATH") : "MIDI IN PLAYS THE SAMPLE",
